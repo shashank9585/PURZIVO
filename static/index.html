@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Purzivo — AI Spare Part Sourcing & Instant Dispatch</title>
+  <style>
+    :root {
+      --bg:#0f172a; --card:#1e293b; --ink:#f8fafc; --muted:#94a3b8;
+      --accent:#f59e0b; --ok:#22c55e; --bad:#ef4444; --warn:#facc15;
+      --line:#334155; --info:#38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--ink); line-height:1.4; }
+    header { padding:12px 16px; border-bottom:1px solid var(--line); display:flex; flex-wrap:wrap; gap:8px; justify-content:space-between; align-items:center; background:#020617; }
+    header h1 { margin:0; font-size:20px; letter-spacing:-0.01em; }
+    header .sub { font-size:12px; color:var(--muted); margin-left:8px; font-weight:400; }
+    nav { display:flex; flex-wrap:wrap; gap:4px; }
+    nav button { background:transparent; color:var(--muted); border:1px solid var(--line); padding:7px 10px; border-radius:6px; cursor:pointer; font-size:13px; }
+    nav button.active { background:var(--accent); color:#000; border-color:var(--accent); font-weight:700; }
+    main { max-width:1040px; margin:0 auto; padding:16px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px; }
+    h2 { margin:0 0 10px; font-size:18px; }
+    h3 { margin:14px 0 8px; font-size:15px; color:#e2e8f0; }
+    label { display:block; font-size:13px; color:var(--muted); margin:10px 0 4px; }
+    input, select, textarea { width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--line); background:#0f172a; color:var(--ink); font-size:15px; }
+    .btn { display:inline-block; padding:11px 14px; border-radius:8px; border:0; font-size:14px; font-weight:700; cursor:pointer; margin-top:8px; }
+    .btn-block { width:100%; padding:13px; font-size:16px; }
+    .btn-primary { background:var(--accent); color:#000; }
+    .btn-ok { background:var(--ok); color:#000; }
+    .btn-bad { background:var(--bad); color:#fff; }
+    .btn-info { background:var(--info); color:#000; }
+    .btn-ghost { background:#0f172a; color:var(--ink); border:1px solid var(--line); }
+    .btn-sm { padding:6px 10px; font-size:12px; margin-top:0; }
+    .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; }
+    .stat { background:#0f172a; padding:12px; border-radius:8px; border:1px solid var(--line); }
+    .stat .val { font-size:21px; font-weight:800; color:var(--accent); }
+    .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; background:#334155; color:#fff; }
+    .badge.exact, .badge.locked, .badge.ordered, .badge.delivered, .badge.dropin { background:var(--ok); color:#000; }
+    .badge.equivalent, .badge.auto_alert, .badge.check { background:var(--accent); color:#000; }
+    .badge.bad, .badge.rejected, .badge.low { background:var(--bad); color:#fff; }
+    .badge.info { background:var(--info); color:#000; }
+    .banner { padding:14px; border-radius:8px; background:#052e16; border:2px solid var(--ok); margin-bottom:12px; }
+    .alert-card { padding:14px; border-radius:8px; background:#0f172a; border:1px solid var(--accent); margin-bottom:12px; }
+    .warn { color:#fde047; font-weight:700; }
+    .muted { color:var(--muted); font-size:13px; }
+    .chip { background:#0f172a; border:1px solid var(--line); color:var(--ink); padding:5px 9px; border-radius:999px; font-size:12px; cursor:pointer; }
+    .chip:hover { border-color:var(--accent); color:var(--accent); }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th, td { text-align:left; padding:8px; border-bottom:1px solid var(--line); vertical-align:top; }
+    .table-wrap { overflow-x:auto; }
+    .hidden { display:none; }
+    .money { background:#0b1220; border:1px solid var(--line); border-radius:8px; padding:10px; margin-top:8px; font-size:13px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><h1>Purzivo <span class="sub">AI auto-sourcing · 4 categories · Nagpur cluster</span></h1></div>
+    <nav id="nav">
+      <button data-tab="alerts" class="active">Auto-alerts</button>
+      <button data-tab="request">Find part</button>
+      <button data-tab="board">Live board</button>
+      <button data-tab="orders">Orders & catalog</button>
+      <button data-tab="onboard">Supplier stock</button>
+      <button data-tab="impact">Memory & impact</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- Supplier /r/{token} view -->
+    <section id="supplier-view" class="card hidden">
+      <h2>Quick stock check <span id="sup-code" class="badge info"></span></h2>
+      <p id="sup-ping-info">Loading request...</p>
+      <label>Your price (optional, Rs)</label>
+      <input id="sup-price" type="number" placeholder="e.g. 410" />
+      <button class="btn btn-block btn-ok" onclick="submitSupplierReply('yes')">I have it</button>
+      <button class="btn btn-block btn-bad" onclick="submitSupplierReply('no')">No</button>
+      <p id="sup-reply-msg" style="margin-top:12px;font-weight:700;"></p>
+    </section>
+
+    <!-- Tab 1: Proactive Auto-Alerts -->
+    <section id="tab-alerts">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <h2>Proactive AI auto-alerts</h2>
+            <p class="muted" style="margin:0;">Detects low stock before the employee checks, pre-sources nearby suppliers, checks compatibility &amp; fair price, and waits for 1-tap YES/NO.</p>
+          </div>
+          <button class="btn btn-primary" onclick="runInventoryScan()">Scan &amp; auto-source now</button>
+        </div>
+        <div id="scan-msg" class="muted" style="margin-top:8px;"></div>
+      </div>
+
+      <div class="card">
+        <h3>Active decision cards</h3>
+        <div id="alerts-list" class="muted">No auto-alerts yet. Click "Scan &amp; auto-source now" to simulate proactive detection.</div>
+      </div>
+
+      <div class="card">
+        <h3>Internal store inventory (watched by AI)</h3>
+        <div class="table-wrap" id="inventory-table">Loading...</div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Request -->
+    <section id="tab-request" class="card hidden">
+      <h2>Find a spare part nearby</h2>
+      <div class="row" style="margin-bottom:8px;">
+        <span class="muted">Try:</span>
+        <button class="chip" onclick="setQuery('SKF 6205-2RS')">SKF 6205-2RS (Machinery)</button>
+        <button class="chip" onclick="setQuery('Schneider LC1D18M7 230VAC')">LC1D18M7 (Electrical)</button>
+        <button class="chip" onclick="setQuery('Janatics DS215SR61')">DS215SR61 (Pneumatics)</button>
+        <button class="chip" onclick="setQuery('Fleetguard LF3000')">LF3000 (Fleet/DG)</button>
+      </div>
+      <label>Part number or description</label>
+      <input id="q-text" placeholder="e.g. SKF 6205-2RS" />
+      <label>Or upload a photo of the part / nameplate (Groq or Claude Vision)</label>
+      <input id="q-photo" type="file" accept="image/*" onchange="identifyPhoto()" />
+      <div id="photo-status" class="muted"></div>
+      <div class="grid">
+        <div>
+          <label>Urgency</label>
+          <select id="q-urgency">
+            <option>Line is down</option>
+            <option>Today</option>
+            <option>This week</option>
+          </select>
+        </div>
+        <div>
+          <label>Buyer location</label>
+          <select id="q-area">
+            <option>Hingna MIDC</option>
+            <option>Butibori</option>
+            <option>MIHAN</option>
+            <option>Kalmeshwar</option>
+            <option>Sitabuldi</option>
+            <option>Wadi</option>
+            <option>Dharampeth</option>
+          </select>
+        </div>
+        <div>
+          <label>Quantity</label>
+          <input id="q-qty" type="number" min="1" value="1" />
+        </div>
+        <div>
+          <label>Downtime cost (Rs/hr)</label>
+          <input id="q-cph" type="number" min="0" value="15000" />
+        </div>
+      </div>
+      <div class="grid">
+        <div>
+          <label>Your name</label>
+          <input id="q-name" value="Ramesh (MIDC Plant 2)" />
+        </div>
+        <div>
+          <label>Your phone</label>
+          <input id="q-phone" value="+919800011111" />
+        </div>
+      </div>
+      <button class="btn btn-block btn-primary" onclick="createRequest()">Find it now</button>
+    </section>
+
+    <!-- Tab 3: Live board -->
+    <section id="tab-board" class="hidden">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <h2>Live request board</h2>
+          <div class="row">
+            <select id="req-selector" style="width:auto;padding:6px 10px;font-size:13px;" onchange="selectRequest(this.value)"></select>
+            <button class="btn btn-ghost btn-sm" onclick="advanceWave()">Advance wave (demo)</button>
+          </div>
+        </div>
+        <div id="board-content" style="margin-top:10px;">No active request yet.</div>
+      </div>
+    </section>
+
+    <!-- Tab 4: Orders & 4-category catalog -->
+    <section id="tab-orders" class="hidden">
+      <div class="card">
+        <h2>Instant PO &amp; live delivery tracking</h2>
+        <div id="orders-list" class="muted">No orders placed yet. Approve a decision card with YES to issue a PO.</div>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <h2>Seeded catalog (4 categories, 34 canonical parts)</h2>
+          <select id="cat-filter" style="width:auto;padding:6px 10px;font-size:13px;" onchange="loadCatalog()"></select>
+        </div>
+        <div class="table-wrap" id="catalog-table" style="margin-top:10px;">Loading...</div>
+      </div>
+    </section>
+
+    <!-- Tab 5: Supplier onboarding -->
+    <section id="tab-onboard" class="card hidden">
+      <h2>Add supplier stock</h2>
+      <label>Supplier</label>
+      <select id="onb-supplier"></select>
+      <label>Paste stock text (one line: name, part_no, brand, qty, price, category)</label>
+      <textarea id="onb-text" rows="5" placeholder="Ball bearing 6205, 6205-2RS, SKF, 10, 410, Industrial Machinery"></textarea>
+      <label>Or upload register photo / Excel (.xlsx)</label>
+      <input id="onb-file" type="file" accept="image/*,.xlsx" />
+      <button class="btn btn-block btn-primary" onclick="uploadStock()">Ingest stock</button>
+      <div id="onb-result" style="margin-top:12px;"></div>
+    </section>
+
+    <!-- Tab 6: Memory, Impact & Outbox -->
+    <section id="tab-impact" class="hidden">
+      <div class="card">
+        <h2>Impact panel</h2>
+        <div class="grid" id="stats-grid"></div>
+        <p id="stats-assumption" class="muted" style="margin-top:10px;"></p>
+      </div>
+      <div class="card">
+        <h2>Learned AI memory (from your NO reasons)</h2>
+        <div id="memory-list" class="muted">No learned preferences yet.</div>
+      </div>
+      <div class="card">
+        <h2>Demo WhatsApp outbox</h2>
+        <div id="outbox-list">Loading...</div>
+      </div>
+    </section>
+  </main>
+
+<script>
+let currentReqId = null;
+let pollTimer = null;
+const path = window.location.pathname;
+const tokenMatch = path.match(/^\/r\/([^/]+)$/);
+
+function esc(v) {
+  return String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+function setQuery(q) { document.getElementById("q-text").value = q; }
+
+function stopPolling() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+}
+
+function showTab(name) {
+  ["alerts","request","board","orders","onboard","impact"].forEach(t => {
+    document.getElementById("tab-" + t).classList.toggle("hidden", t !== name);
+  });
+  document.querySelectorAll("#nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+  stopPolling();
+  if (name === "alerts") { loadInventory(); loadAlerts(); }
+  if (name === "board") { loadRequestList().then(loadBoard); pollTimer = setInterval(loadBoard, 3500); }
+  if (name === "orders") { loadOrders(); loadCatalog(); }
+  if (name === "onboard") loadSuppliers();
+  if (name === "impact") { loadStats(); loadMemory(); loadOutbox(); }
+}
+
+document.querySelectorAll("#nav button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
+
+if (tokenMatch) {
+  document.getElementById("nav").classList.add("hidden");
+  document.getElementById("tab-alerts").classList.add("hidden");
+  document.getElementById("supplier-view").classList.remove("hidden");
+  loadSupplierPing(tokenMatch[1]);
+} else {
+  loadInventory();
+  loadAlerts();
+}
+
+async function loadSupplierPing(token) {
+  const r = await fetch(`/api/ping/${token}`);
+  const d = await r.json();
+  document.getElementById("sup-code").textContent = d.short_code ? `Code ${d.short_code}` : "";
+  let info = `<strong>${esc(d.supplier_name)}</strong><br>Buyer: ${esc(d.buyer_name)} (${esc(d.urgency)})<br>Part: <strong>${esc(d.part_no)}</strong> (${esc(d.brand)}) — ${esc(d.part_name)}`;
+  if (d.answer) info += `<br><span class="warn">You already replied: ${esc(d.answer)}</span>`;
+  if (d.already_taken) info += `<br><span class="warn">Note: Another supplier already locked this request.</span>`;
+  document.getElementById("sup-ping-info").innerHTML = info;
+  if (d.default_price) document.getElementById("sup-price").value = d.default_price;
+}
+
+async function submitSupplierReply(answer) {
+  const token = tokenMatch[1];
+  const priceVal = document.getElementById("sup-price").value;
+  const r = await fetch(`/api/respond/${token}`, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({ answer, quoted_price: priceVal ? Number(priceVal) : null })
+  });
+  const d = await r.json();
+  document.getElementById("sup-reply-msg").textContent = d.message || d.status;
+}
+
+async function loadInventory() {
+  const r = await fetch("/api/inventory");
+  const rows = await r.json();
+  let html = `<table><tr><th>Machine</th><th>Category</th><th>Part</th><th>Stock / Min</th><th>Status</th></tr>`;
+  rows.forEach(i => {
+    const st = i.snoozed ? `<span class="badge info">Snoozed</span>` : (i.low_stock ? `<span class="badge low">Low stock</span>` : `<span class="badge exact">OK</span>`);
+    html += `<tr><td>${esc(i.machine)}</td><td>${esc(i.category)}</td><td><strong>${esc(i.part_no)}</strong> (${esc(i.brand)})<br><span class="muted">${esc(i.part_name)}</span></td><td>${i.qty_on_hand} / ${i.reorder_point}</td><td>${st}</td></tr>`;
+  });
+  html += `</table>`;
+  document.getElementById("inventory-table").innerHTML = html;
+}
+
+async function runInventoryScan() {
+  document.getElementById("scan-msg").textContent = "Scanning store stock and pre-sourcing nearby suppliers...";
+  const r = await fetch("/api/inventory/scan", { method: "POST" });
+  const d = await r.json();
+  document.getElementById("scan-msg").textContent = `Created ${d.alerts_created} proactive auto-alert(s). Skipped: ${d.skipped.length}.`;
+  loadAlerts();
+  loadInventory();
+}
+
+function decisionCardHtml(req) {
+  const rec = req.recommended || req.locked_info;
+  if (!rec) return `<div class="alert-card"><strong>#${req.id} ${esc(req.query)}</strong> — No in-stock supplier matched yet (status: ${esc(req.status)}).</div>`;
+  const alt = req.best_alternative;
+  const unitPrice = rec.price || 0;
+  const delivFee = rec.delivery_fee || 0;
+  const landed = unitPrice * (req.preferred_qty || 1) + delivFee;
+  const saved = Math.round(Math.max(0, 48 - (rec.eta_min || 30) / 60) * (req.cost_per_hr || 15000));
+  const statusBadge = `<span class="badge ${esc(req.status)}">${esc(req.status)}</span>`;
+
+  let html = `<div class="alert-card">
+    <div class="row" style="justify-content:space-between;">
+      <strong>#${req.id} ${esc(req.machine || req.buyer_name)} — ${esc(req.query)}</strong>
+      <div class="row"><span class="badge auto_alert">${esc(req.source)}</span> ${statusBadge}</div>
+    </div>
+    ${req.trigger_note ? `<div class="muted" style="margin:4px 0;">${esc(req.trigger_note)}</div>` : ""}
+    <div class="money">
+      <div><strong>Recommended:</strong> ${esc(rec.supplier_name)} · ${esc(rec.brand)} ${esc(rec.part_no)}
+        <span class="badge ${rec.fit_verdict === 'Drop-in Fit' ? 'dropin' : 'check'}">${esc(rec.fit_verdict || 'Drop-in Fit')}</span>
+        ${rec.price_flagged ? `<span class="warn"> (+${rec.pct_above_median}% vs ${esc(rec.median_scope)} ₹${rec.median_price})</span>` : ""}
+      </div>
+      <div class="muted">${esc(rec.fit_reason || "")}</div>
+      <div style="margin-top:4px;">
+        Price: <strong>₹${unitPrice}</strong> × ${req.preferred_qty || 1} + ${esc(rec.delivery_mode)} <strong>₹${delivFee}</strong> (${rec.distance_km} km) = <strong>₹${landed} landed</strong> · ETA <strong>${rec.eta_min} min</strong>
+      </div>
+      <div class="muted">${esc(rec.eta_breakdown || "")} · Protects against <strong>₹${req.cost_per_hr}/hr</strong> downtime (~<strong>₹${saved.toLocaleString()}</strong> value protected)</div>
+      ${alt ? `<div style="margin-top:6px;"><strong>Alternative:</strong> ${esc(alt.supplier_name)} · ${esc(alt.brand)} ${esc(alt.part_no)} @ ₹${alt.price} (${alt.distance_km} km) — <span class="badge ${alt.fit_verdict === 'Drop-in Fit' ? 'dropin' : 'check'}">${esc(alt.fit_verdict)}</span> ${esc(alt.fit_reason || "")}</div>` : ""}
+    </div>`;
+
+  if (req.status === "open" || req.status === "locked") {
+    html += `<div class="row" style="margin-top:8px;">
+      <button class="btn btn-ok btn-sm" onclick="decide(${req.id}, 'yes', ${rec.part_id}, ${rec.supplier_id})">YES — Place order (₹${landed})</button>
+      ${alt ? `<button class="btn btn-info btn-sm" onclick="decide(${req.id}, 'yes', ${alt.part_id}, ${alt.supplier_id})">Order alternative (${esc(alt.brand)})</button>` : ""}
+      <select id="reason-${req.id}" style="width:auto;padding:5px 8px;font-size:12px;">
+        <option value="too_expensive">Too expensive (set price cap)</option>
+        <option value="brand_spec">Wrong brand / spec</option>
+        <option value="wrong_qty">Wrong quantity</option>
+        <option value="have_stock">Already have stock (snooze)</option>
+        <option value="not_urgent">Not urgent (cheaper later)</option>
+        <option value="trust_supplier">Don't use this supplier</option>
+      </select>
+      <button class="btn btn-bad btn-sm" onclick="decide(${req.id}, 'no', ${rec.part_id}, ${rec.supplier_id})">NO — Teach AI</button>
+    </div>`;
+  } else if (req.order) {
+    html += `<div class="muted" style="margin-top:6px;">PO issued: <strong>${esc(req.order.po_number)}</strong> · Status: <strong>${esc(req.order.status)}</strong></div>`;
+  }
+  html += `<div id="decide-msg-${req.id}" class="warn" style="margin-top:6px;font-size:13px;"></div></div>`;
+  return html;
+}
+
+async function loadAlerts() {
+  const r = await fetch("/api/requests?source=auto_alert");
+  const rows = await r.json();
+  const el = document.getElementById("alerts-list");
+  if (!rows.length) {
+    el.innerHTML = `<span class="muted">No auto-alerts yet. Click "Scan &amp; auto-source now" to simulate proactive detection.</span>`;
+    return;
+  }
+  el.innerHTML = rows.map(decisionCardHtml).join("");
+}
+
+async function decide(reqId, action, partId, supplierId) {
+  const body = { action, part_id: partId, supplier_id: supplierId };
+  if (action === "no") {
+    const sel = document.getElementById(`reason-${reqId}`);
+    body.reason_code = sel ? sel.value : "too_expensive";
+  }
+  const r = await fetch(`/api/requests/${reqId}/decide`, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body),
+  });
+  const d = await r.json();
+  const msgEl = document.getElementById(`decide-msg-${reqId}`);
+  if (msgEl) {
+    msgEl.textContent = action === "yes"
+      ? `Order placed! PO ${d.order?.po_number || ""} — ${d.order?.delivery_mode || ""} dispatched.`
+      : `Learned: ${d.learned || d.reason_code}`;
+  }
+  setTimeout(() => { loadAlerts(); loadInventory(); loadBoard(); }, 700);
+}
+
+async function identifyPhoto() {
+  const file = document.getElementById("q-photo").files[0];
+  if (!file) return;
+  const st = document.getElementById("photo-status");
+  st.textContent = "Identifying part from photo...";
+  const fd = new FormData();
+  fd.append("file", file);
+  const r = await fetch("/api/identify", { method: "POST", body: fd });
+  const d = await r.json();
+  document.getElementById("q-text").value = d.query || "";
+  st.textContent = `Identified via: ${d.provider || "fallback"}`;
+}
+
+async function createRequest() {
+  const payload = {
+    query: document.getElementById("q-text").value,
+    urgency: document.getElementById("q-urgency").value,
+    area: document.getElementById("q-area").value,
+    preferred_qty: Number(document.getElementById("q-qty").value || 1),
+    cost_per_hr: Number(document.getElementById("q-cph").value || 15000),
+    buyer_name: document.getElementById("q-name").value,
+    buyer_phone: document.getElementById("q-phone").value
+  };
+  const r = await fetch("/api/requests", {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)
+  });
+  const d = await r.json();
+  currentReqId = d.id;
+  showTab("board");
+}
+
+async function loadRequestList() {
+  const r = await fetch("/api/requests");
+  const list = await r.json();
+  const sel = document.getElementById("req-selector");
+  sel.innerHTML = list.map(req => `<option value="${req.id}" ${req.id === currentReqId ? "selected" : ""}>#${req.id} ${esc(req.query)} (${esc(req.status)})</option>`).join("");
+  if (!currentReqId && list.length) currentReqId = list[0].id;
+}
+
+function selectRequest(id) { currentReqId = Number(id); loadBoard(); }
+
+async function advanceWave() {
+  if (!currentReqId) return;
+  await fetch(`/api/requests/${currentReqId}/advance-wave`, { method: "POST" });
+  loadBoard();
+}
+
+async function loadBoard() {
+  const url = currentReqId ? `/api/requests/${currentReqId}` : `/api/requests`;
+  const r = await fetch(url);
+  const data = await r.json();
+  const req = Array.isArray(data) ? data[0] : data;
+  if (!req) {
+    document.getElementById("board-content").textContent = "No requests yet.";
+    return;
+  }
+  currentReqId = req.id;
+
+  let html = decisionCardHtml(req);
+  if (req.locked_info) {
+    const li = req.locked_info;
+    html += `<div class="banner"><strong>SOFT-LOCKED:</strong> ${esc(li.supplier_name)} · ${esc(li.supplier_phone)} · ${li.distance_km} km · ETA ${li.eta_min} min · Price: Rs ${li.price ?? "TBD"}` +
+      (li.price_flagged ? ` <span class="warn">(+${li.pct_above_median}% above ${esc(li.median_scope)} Rs ${li.median_price})</span>` : "") +
+      `</div>`;
+  }
+  html += `<h3>Matches (exact, equivalent &amp; alternatives)</h3><div class="table-wrap"><table><tr><th>Supplier</th><th>Part</th><th>Type / Fit</th><th>Price / Median</th><th>Dist / ETA</th><th>Qty</th></tr>`;
+  (req.matches || []).forEach(m => {
+    const priceWarn = m.price_flagged ? `<span class="warn">↑${m.pct_above_median}%</span>` : "";
+    const mem = m.memory_note ? `<br><span class="warn">${esc(m.memory_note)}</span>` : "";
+    html += `<tr>
+      <td>${esc(m.supplier_name)}<br><span class="muted">${esc(m.area)} · rel ${Math.round(m.reliability*100)}%</span></td>
+      <td>${esc(m.part_no)} (${esc(m.brand)})<br><span class="muted">${esc(m.category)}</span></td>
+      <td><span class="badge ${m.match_type === 'Exact' ? 'exact' : 'equivalent'}">${esc(m.match_type)}</span><br><span class="badge ${m.fit_verdict === 'Drop-in Fit' ? 'dropin' : 'check'}">${esc(m.fit_verdict)}</span></td>
+      <td>₹${m.price ?? "?"} ${priceWarn}<br><span class="muted">med ₹${m.median_price ?? "?"}</span>${mem}</td>
+      <td>${m.distance_km} km<br><span class="muted">${m.eta_min}m (${esc(m.delivery_mode)})</span></td>
+      <td>${m.qty}</td>
+    </tr>`;
+  });
+  html += `</table></div><h3 style="margin-top:14px;">WhatsApp ping status</h3><div class="table-wrap"><table><tr><th>Supplier</th><th>Code</th><th>Wave</th><th>Reply</th><th>Link</th></tr>`;
+  (req.pings || []).forEach(p => {
+    html += `<tr><td>${esc(p.supplier_name)}</td><td><span class="badge info">${esc(p.short_code)}</span></td><td>${p.wave}</td><td>${esc(p.answer || "waiting")}</td><td><a style="color:var(--accent)" href="/r/${esc(p.token)}" target="_blank">/r/${esc(p.token)}</a></td></tr>`;
+  });
+  html += `</table></div>`;
+  document.getElementById("board-content").innerHTML = html;
+}
+
+async function loadOrders() {
+  const r = await fetch("/api/orders");
+  const orders = await r.json();
+  const el = document.getElementById("orders-list");
+  if (!orders.length) { el.innerHTML = `<span class="muted">No orders placed yet.</span>`; return; }
+  let html = `<div class="table-wrap"><table><tr><th>PO</th><th>Part &amp; Supplier</th><th>Money value why</th><th>Delivery</th><th>Status</th><th></th></tr>`;
+  orders.forEach(o => {
+    html += `<tr>
+      <td><strong>${esc(o.po_number)}</strong><br><span class="muted">OTP ${esc(o.pickup_otp)}</span></td>
+      <td>${o.qty}× ${esc(o.part_no)} (${esc(o.brand)})<br><span class="muted">${esc(o.supplier_name)}</span></td>
+      <td>₹${o.unit_price}×${o.qty} + ₹${o.delivery_fee} = <strong>₹${o.total_amount}</strong><br><span class="muted">Protects ₹${o.downtime_value_saved.toLocaleString()}</span></td>
+      <td>${esc(o.delivery_mode)} (${o.distance_km} km)<br><span class="muted">ETA ${o.eta_min}m</span></td>
+      <td><span class="badge ${o.status === 'delivered' ? 'delivered' : 'info'}">${esc(o.status)}</span></td>
+      <td>${o.status !== 'delivered' ? `<button class="btn btn-primary btn-sm" onclick="advanceOrder(${o.id})">Next step</button>` : ""}</td>
+    </tr>`;
+  });
+  html += `</table></div>`;
+  el.innerHTML = html;
+}
+
+async function advanceOrder(id) {
+  await fetch(`/api/orders/${id}/advance`, { method: "POST" });
+  loadOrders();
+}
+
+async function loadCatalog() {
+  const sel = document.getElementById("cat-filter");
+  const chosen = sel.value;
+  const r = await fetch(chosen ? `/api/catalog?category=${encodeURIComponent(chosen)}` : "/api/catalog");
+  const d = await r.json();
+  if (!sel.options.length) {
+    sel.innerHTML = `<option value="">All 4 categories (${d.total_canonical} parts)</option>` +
+      d.categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+  }
+  let html = `<table><tr><th>Category</th><th>Part No</th><th>Name</th><th>Spec</th><th>Brands</th><th>Min Price</th><th>Stock</th></tr>`;
+  d.items.forEach(i => {
+    html += `<tr><td>${esc(i.category)}</td><td><strong>${esc(i.part_no)}</strong></td><td>${esc(i.name)}</td><td>${esc(i.spec_tag || "-")}</td><td>${esc(i.brands.join(", "))}</td><td>₹${i.min_price ?? "?"}</td><td>${i.total_qty} (${i.suppliers} sup)</td></tr>`;
+  });
+  html += `</table>`;
+  document.getElementById("catalog-table").innerHTML = html;
+}
+
+async function loadSuppliers() {
+  const r = await fetch("/api/suppliers");
+  const sups = await r.json();
+  document.getElementById("onb-supplier").innerHTML = sups.map(s => `<option value="${s.id}">${esc(s.name)} (${esc(s.area)})</option>`).join("");
+}
+
+async function uploadStock() {
+  const sid = document.getElementById("onb-supplier").value;
+  const fd = new FormData();
+  const txt = document.getElementById("onb-text").value;
+  const file = document.getElementById("onb-file").files[0];
+  if (txt) fd.append("text", txt);
+  if (file) fd.append("file", file);
+  const r = await fetch(`/api/suppliers/${sid}/stock`, { method: "POST", body: fd });
+  const d = await r.json();
+  document.getElementById("onb-result").innerHTML = `Added <strong>${d.added_count}</strong> rows. Wanted alerts reopened: <strong>${d.wanted_alerts}</strong>. AI parser: <code>${esc(d.ai_status)}</code>`;
+}
+
+async function loadStats() {
+  const r = await fetch("/api/stats");
+  const s = await r.json();
+  document.getElementById("stats-grid").innerHTML = `
+    <div class="stat"><div class="val">${s.requests}</div><div>Total requests</div></div>
+    <div class="stat"><div class="val">${s.auto_alerts}</div><div>Proactive auto-alerts</div></div>
+    <div class="stat"><div class="val">${s.orders_placed}</div><div>Orders placed (PO)</div></div>
+    <div class="stat"><div class="val">${s.rejections_learned}</div><div>NO reasons learned</div></div>
+    <div class="stat"><div class="val">${s.match_rate_pct}%</div><div>Match rate</div></div>
+    <div class="stat"><div class="val">₹${s.estimated_downtime_saved_inr.toLocaleString()}</div><div>Est. downtime saved</div></div>`;
+  document.getElementById("stats-assumption").textContent =
+    `Assumption: baseline downtime ${s.baseline_hours}h minus actual time to lock × cost/hr. AI provider: ${s.ai_provider}.`;
+}
+
+async function loadMemory() {
+  const r = await fetch("/api/memory");
+  const prefs = await r.json();
+  const el = document.getElementById("memory-list");
+  if (!prefs.length) { el.innerHTML = `<span class="muted">No learned preferences yet. Reject an alert with a reason to teach the AI.</span>`; return; }
+  el.innerHTML = prefs.map(p => `<div style="border-bottom:1px solid var(--line);padding:8px 0;display:flex;justify-content:space-between;align-items:center;">
+    <div><strong>${esc(p.core.toUpperCase())}</strong> (${esc(p.buyer_phone)}) —
+      ${p.max_unit_price ? `Max ₹${p.max_unit_price} · ` : ""}
+      ${p.preferred_qty ? `Qty ${p.preferred_qty} · ` : ""}
+      ${p.allowed_brands.length ? `Allow ${esc(p.allowed_brands.join(","))} · ` : ""}
+      ${p.blocked_brands.length ? `Block ${esc(p.blocked_brands.join(","))} · ` : ""}
+      ${p.blocked_suppliers.length ? `Blocked sup #${esc(p.blocked_suppliers.join(","))} · ` : ""}
+      ${p.urgency_default ? `Urgency: ${esc(p.urgency_default)}` : ""}
+    </div>
+    <button class="btn btn-ghost btn-sm" onclick="forgetMemory(${p.id})">Forget</button>
+  </div>`).join("");
+}
+
+async function forgetMemory(id) {
+  await fetch(`/api/memory/${id}`, { method: "DELETE" });
+  loadMemory();
+}
+
+async function loadOutbox() {
+  const r = await fetch("/api/outbox");
+  if (!r.ok) { document.getElementById("outbox-list").textContent = "Outbox disabled outside demo mode."; return; }
+  const msgs = await r.json();
+  document.getElementById("outbox-list").innerHTML = msgs.map(m => `<div style="border-bottom:1px solid var(--line);padding:8px 0;"><strong>${esc(m.to)}</strong>: ${esc(m.body)}</div>`).join("");
+}
+</script>
+</body>
+</html>

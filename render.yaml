@@ -1,0 +1,41 @@
+services:
+  - type: web
+    name: purzivo
+    env: docker
+    plan: free
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: purzivo-db
+          property: connectionString
+      - key: DEMO_MODE
+        value: "1"
+      - key: PUBLIC_BASE_URL
+        value: "https://purzivo.onrender.com"
+      - key: WAVE_GAP_SECONDS
+        value: "120"
+      - key: OPS_PHONE
+        value: "+919999900000"
+      - key: BASELINE_HOURS
+        value: "48"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: "llama-3.3-70b-versatile"
+      - key: GROQ_VISION_MODEL
+        value: "meta-llama/llama-4-scout-17b-16e-instruct"
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: CLAUDE_MODEL
+        value: "claude-sonnet-4-20250514"
+      - key: TWILIO_SID
+        sync: false
+      - key: TWILIO_TOKEN
+        sync: false
+      - key: TWILIO_FROM
+        sync: false
+      - key: DEMO_PHONE
+        sync: false
+databases:
+  - name: purzivo-db
+    plan: free
